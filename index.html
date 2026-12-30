@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Write to your MP</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#12201a);--ink:light-dark(#14231c,#eef4f0);--soft:light-dark(#e6efe9,#1d3027);--line:light-dark(#768a7f,#7f978a);--green:#00563f;--err:light-dark(#b00020,#ff9d9d)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{background:var(--green);color:#fff;padding:32px max(16px,calc((100vw - 1120px)/2))}
+h1{margin:0 0 8px;font-size:clamp(32px,5vw,46px);line-height:1.05}
+header p{margin:0;max-width:62ch}
+main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px;padding:32px max(16px,calc((100vw - 1120px)/2)) 56px}
+h2{font-size:22px;margin:0 0 12px}
+label{display:block;font-weight:600;margin:16px 0 4px}
+small{font-weight:400;font-size:14px}
+input,textarea{width:100%;min-height:46px;padding:10px 12px;font:inherit;font-size:16px;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px}
+fieldset{border:0;padding:0;margin:24px 0 0}legend{font-weight:600;padding:0}
+.pick{display:flex;gap:10px;align-items:center;min-height:44px;margin:0;font-weight:400}.pick input{width:22px;height:22px;min-height:0;flex:none;accent-color:#00563f}
+.row{display:flex;gap:8px}.row input{flex:1}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:10px 18px;border:1px solid var(--line);border-radius:6px;background:var(--soft);color:inherit;font:inherit;font-size:16px;font-weight:600;text-decoration:none;cursor:pointer}
+.main{background:var(--green);border-color:var(--green);color:#fff;width:100%;margin-top:24px}
+:focus-visible{outline:3px solid #e39b00;outline-offset:2px}
+#lookup,#status{margin:8px 0 0;min-height:1.5em}
+.bad{color:var(--err)}
+#letter{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--soft);border-radius:6px;padding:20px;font-size:16px}
+.alt{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+a{color:inherit}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Write to your MP</h1>
+  <p>Object to the proposed £804 million rail ticketing website and app. Choose the arguments that matter to you, add your own words, and send it from your own email.</p>
+</header>
+<main>
+  <form id="form" novalidate>
+    <h2>Your details</h2>
+    <label for="postcode">Postcode</label>
+    <div class="row"><input id="postcode" autocomplete="postal-code" required><button type="button" id="find">Find my MP</button></div>
+    <p id="lookup" role="status"></p>
+    <label for="name">Full name</label><input id="name" autocomplete="name" required>
+    <label for="address">Address <small>(MPs need this to confirm you are a constituent)</small></label><textarea id="address" rows="2" autocomplete="street-address" required></textarea>
+    <label for="email">Your email</label><input id="email" type="email" autocomplete="email" required>
+    <label for="mpName">MP’s name</label><input id="mpName" required>
+    <label for="mpEmail">MP’s email</label><input id="mpEmail" type="email" required>
+    <label for="greeting">Dear… <small>(check the title is right)</small></label><input id="greeting" placeholder="Ms Smith" required>
+    <fieldset id="points"><legend>What matters most to you? <small>(choose one or two)</small></legend>
+      <label class="pick"><input type="checkbox" id="cost" value="cost">The cost to taxpayers</label>
+      <label class="pick"><input type="checkbox" id="alternatives" value="alternatives">Cheaper or existing alternatives</label>
+      <label class="pick"><input type="checkbox" id="transparency" value="transparency">Publishing the business case</label>
+      <label class="pick"><input type="checkbox" id="scrutiny" value="scrutiny">Scrutiny by Parliament</label>
+    </fieldset>
+    <label for="own">In your own words <small>(a sentence or two, required)</small></label><textarea id="own" rows="4" placeholder="How do you use the railway? Why does this matter to you?" required></textarea>
+    <label for="subject">Email subject <small>(change it if you like)</small></label><input id="subject" required>
+    <button class="main">Open the email, ready to send</button>
+    <div class="alt">
+      <button type="button" id="gmail">Use Gmail</button>
+      <button type="button" id="outlook">Use Outlook.com</button>
+      <button type="button" id="copy">Copy letter</button>
+    </div>
+    <p id="status" role="status"></p>
+    <p><small>Your details stay in this browser. Only your postcode is sent, to UK Parliament’s member search, when you press Find my MP.</small></p>
+  </form>
+  <section><h2>Your letter</h2><div id="letter"></div></section>
+</main>
+<script>
+{
+const $ = id => document.getElementById(id);
+const val = id => $(id).value.trim();
+const API = 'https://members-api.parliament.uk/api/Members/';
+// Each argument supplies a subject line, a paragraph and a request to the MP.
+const POINTS = {
+  cost: {
+    subject: 'Cost of the £804 million rail ticketing website and app',
+    text: 'I do not believe this represents value for money for taxpayers. Development costs are claimed to be under 5% of the total, yet the overall figure remains eye-watering.',
+    ask: 'challenge the Transport Secretary and DfT on the necessity and cost of this project'},
+  alternatives: {
+    subject: 'Alternatives to the £804 million rail ticketing website',
+    text: 'I believe cheaper or existing solutions could achieve the same simplification of ticketing. The new platform would replace those of 14 train operators and compete with established private retailers such as Trainline.',
+    ask: 'ask DfT which existing or cheaper options it considered, and why it rejected them'},
+  transparency: {
+    subject: 'Business case for the £804 million rail ticketing website',
+    text: 'I have not seen a clear public justification for committing such a large sum. The public should be able to see what the money buys and what it is expected to save.',
+    ask: 'demand full transparency on the business case and projected savings'},
+  scrutiny: {
+    subject: 'Scrutiny of the £804 million rail ticketing contract',
+    text: 'A commitment of this size, lasting up to ten years, should be examined by Parliament before it is signed, not afterwards.',
+    ask: 'press for proper parliamentary scrutiny before any contract is awarded'},
+};
+const boxes = [...document.querySelectorAll('#points input')];
+const picked = () => boxes.filter(b => b.checked).map(b => POINTS[b.value]);
+let subjectEdited = false;
+
+const letter = () => {
+  const v = (id, blank) => val(id) || `[${blank}]`;
+  const date = new Date().toLocaleDateString('en-GB', {day:'numeric', month:'long', year:'numeric'});
+  const points = picked();
+  return `${v('name','Your full name')}
+${v('address','Your address')}
+${v('postcode','Postcode')}
+${v('email','Email')}
+
+${date}
+
+${v('mpName','MP’s name')}
+House of Commons
+London SW1A 0AA
+
+Dear ${v('greeting','Title and surname')},
+
+Re: ${v('subject','Subject')}
+
+I am writing as your constituent to object to the DfT Operator Limited tender for a new Great British Railways online retail platform (Find a Tender notice 2026/S 000-120045). Its estimated maximum value is £804 million, including VAT, over up to ten years.
+
+${v('own','Your own words')}
+
+${points.map(p => p.text).join('\n\n') || '[The arguments you choose]'}
+
+I urge you to ${points.map(p => p.ask).join(', and to ') || '[the action you want]'}.
+
+Please let me know what action you will take.
+
+Yours sincerely,
+
+${v('name','Your full name')}`;
+};
+const render = () => { $('letter').textContent = letter(); };
+const say = (id, text, bad) => { $(id).textContent = text; $(id).className = bad ? 'bad' : ''; };
+
+// Best guess only: the API has no "Mr/Ms/Mrs" field, so the visitor can edit it.
+const greetingFor = m => {
+  const surname = (m.nameListAs || '').split(',')[0].trim();
+  const words = (m.nameFullTitle || '').split(/\s+/);
+  const knight = words.find(w => w === 'Sir' || w === 'Dame');
+  if (knight) return `${knight} ${words[words.indexOf(knight) + 1]}`;
+  if (words.includes('Dr')) return `Dr ${surname}`;
+  return m.gender === 'F' ? `Ms ${surname}` : m.gender === 'M' ? `Mr ${surname}` : m.nameDisplayAs;
+};
+const getJson = async url => {
+  const r = await fetch(url, {signal: AbortSignal.timeout(12000)});
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+};
+const manual = why => {
+  say('lookup', why + ' ', true);
+  const a = document.createElement('a');
+  a.href = 'https://members.parliament.uk/FindYourMP';
+  a.target = '_blank'; a.rel = 'noopener';
+  a.textContent = 'Look them up on parliament.uk';
+  $('lookup').append(a, ' and type their name and email below.');
+};
+let run = 0;
+const clearMp = () => { for (const id of ['mpName','mpEmail','greeting']) $(id).value = ''; render(); };
+
+$('find').onclick = async () => {
+  const pc = val('postcode').toUpperCase().replace(/\s/g, '');
+  if (!/^[A-Z]{1,2}\d[A-Z\d]?\d[A-Z]{2}$/.test(pc)) return say('lookup', 'Enter a full UK postcode, such as SW1A 0AA.', true);
+  $('postcode').value = pc.slice(0, -3) + ' ' + pc.slice(-3);
+  const mine = ++run;
+  clearMp();
+  say('lookup', 'Looking up your MP…');
+  try {
+    const found = await getJson(`${API}Search?Location=${pc}&House=Commons&IsCurrentMember=true`);
+    if (mine !== run) return;
+    if (found.items?.length !== 1) return manual('No single MP matched that postcode.');
+    const m = found.items[0].value;
+    $('mpName').value = m.nameFullTitle;
+    $('greeting').value = greetingFor(m);
+    render();
+    const seat = m.latestHouseMembership?.membershipFrom;
+    const contacts = (await getJson(`${API}${m.id}/Contact`)).value || [];
+    if (mine !== run) return;
+    const mail = (contacts.find(c => c.typeId === 1 && c.email) || contacts.find(c => c.email))?.email;
+    if (!mail) return manual(`Your MP is ${m.nameDisplayAs}, but no email address is listed.`);
+    $('mpEmail').value = mail;
+    say('lookup', `Your MP is ${m.nameDisplayAs}${seat ? `, ${seat}` : ''}.`);
+  } catch {
+    if (mine === run) manual('The MP lookup isn’t available right now.');
+  }
+};
+$('postcode').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('find').click(); } });
+$('postcode').addEventListener('input', () => { run++; clearMp(); say('lookup', ''); });
+
+$('points').addEventListener('change', () => {
+  const n = picked().length;
+  boxes.forEach(b => { b.disabled = n >= 2 && !b.checked; });
+  if (!subjectEdited) $('subject').value = picked()[0]?.subject || '';
+  render();
+});
+$('subject').addEventListener('input', () => { subjectEdited = val('subject') !== ''; });
+
+const ready = () => {
+  if (!picked().length) { say('status', 'Please choose one or two arguments.', true); boxes[0].focus(); return false; }
+  const bad = [...$('form').querySelectorAll('[required]')].find(e => !e.value.trim() || !e.checkValidity());
+  if (!bad) return true;
+  say('status', `Please check: ${$('form').querySelector(`label[for=${bad.id}]`).firstChild.textContent.trim()}.`, true);
+  bad.focus();
+  return false;
+};
+const enc = encodeURIComponent;
+const body = () => enc(letter().replace(/\n/g, '\r\n'));
+const NOTE = 'Your email is drafted but not sent yet. Check it, then press Send. If nothing opened, use Copy letter.';
+$('form').onsubmit = e => {
+  e.preventDefault();
+  if (!ready()) return;
+  location.href = `mailto:${enc(val('mpEmail'))}?subject=${enc(val('subject'))}&body=${body()}`;
+  say('status', NOTE);
+};
+const web = url => () => {
+  if (!ready()) return;
+  window.open(url(), '_blank', 'noopener');
+  say('status', NOTE);
+};
+$('gmail').onclick = web(() => `https://mail.google.com/mail/?view=cm&fs=1&to=${enc(val('mpEmail'))}&su=${enc(val('subject'))}&body=${body()}`);
+$('outlook').onclick = web(() => `https://outlook.live.com/mail/0/deeplink/compose?to=${enc(val('mpEmail'))}&subject=${enc(val('subject'))}&body=${body()}`);
+$('copy').onclick = async () => {
+  if (!ready()) return;
+  try { await navigator.clipboard.writeText(letter()); say('status', `Copied. Paste it into an email to ${val('mpEmail')}.`); }
+  catch { say('status', 'Copying was blocked. Select the letter text and copy it by hand.', true); }
+};
+$('form').addEventListener('input', render);
+render();
+}
+</script>
+</body>
+</html>
